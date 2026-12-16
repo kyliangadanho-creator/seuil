@@ -1,0 +1,240 @@
+/* Seuil — web.css (site autonome)
+ * Écrans de connexion et compléments de la carte « Compte ».
+ * Mêmes règles que le reste de l'app : monochrome, mouvements courts sur transform et opacity.
+ */
+
+/* ---------- Écran d'attente ---------- */
+.splash {
+  height: 100%;
+  display: grid;
+  place-items: center;
+  color: var(--ink);
+}
+.splash .brand-mark {
+  animation: splash 1.6s ease-in-out infinite;
+}
+@keyframes splash {
+  50% {
+    opacity: 0.45;
+  }
+}
+.brand-mark {
+  flex: none;
+  display: block;
+  color: var(--ink);
+}
+
+/* ---------- Écrans de connexion ---------- */
+.auth-scroll {
+  height: 100%;
+  overflow-x: hidden;
+  overflow-y: auto;
+  overscroll-behavior: contain;
+  -webkit-overflow-scrolling: touch;
+}
+.auth {
+  min-height: 100%;
+  display: flex;
+  flex-direction: column;
+  justify-content: center;
+  padding: calc(env(safe-area-inset-top) + 32px) max(20px, env(safe-area-inset-right)) calc(env(safe-area-inset-bottom) + var(--kb, 0px) + 32px) max(20px, env(safe-area-inset-left));
+}
+.auth-box {
+  width: 100%;
+  max-width: 380px;
+  margin: 0 auto;
+  display: flex;
+  flex-direction: column;
+  gap: 20px;
+}
+.auth-box > * {
+  animation: rise 460ms var(--ease-out) both;
+}
+.auth-box > :nth-child(2) {
+  animation-delay: 40ms;
+}
+.auth-box > :nth-child(3) {
+  animation-delay: 75ms;
+}
+.auth-box > :nth-child(4) {
+  animation-delay: 105ms;
+}
+.auth-box > :nth-child(n + 5) {
+  animation-delay: 130ms;
+}
+.auth-brand {
+  display: flex;
+  align-items: center;
+  gap: 14px;
+  margin-bottom: 4px;
+}
+.auth-name {
+  font-size: 30px;
+  font-weight: 700;
+  letter-spacing: -0.03em;
+  line-height: 1.1;
+}
+.auth-tag {
+  font-size: 15px;
+  color: var(--ink-2);
+  margin-top: 2px;
+}
+.auth-icon {
+  width: 56px;
+  height: 56px;
+  border-radius: 16px;
+  display: grid;
+  place-items: center;
+  background: var(--surface);
+  color: var(--ink);
+  box-shadow: var(--shadow-card);
+}
+.auth-title {
+  font-size: 24px;
+  font-weight: 700;
+  letter-spacing: -0.02em;
+  line-height: 1.2;
+}
+.auth-text {
+  font-size: 15px;
+  line-height: 1.45;
+  color: var(--ink-2);
+  margin-top: 6px;
+}
+.auth-text b {
+  color: var(--ink);
+  font-weight: 600;
+  overflow-wrap: anywhere;
+}
+.auth-form {
+  display: flex;
+  flex-direction: column;
+  gap: 16px;
+  margin: 0;
+}
+.auth-actions {
+  display: flex;
+  flex-direction: column;
+  gap: 10px;
+}
+.auth-link {
+  align-self: center;
+  min-height: 44px;
+  padding: 0 12px;
+  margin: -8px 0;
+}
+.auth-or {
+  display: flex;
+  align-items: center;
+  gap: 12px;
+  font-size: 13px;
+  color: var(--ink-3);
+}
+.auth-or::before,
+.auth-or::after {
+  content: '';
+  flex: 1;
+  height: 1px;
+  background: var(--line);
+}
+.auth-pair {
+  display: grid;
+  grid-template-columns: 1fr 1fr;
+  gap: 8px;
+  margin-top: 14px;
+}
+.auth-pair .btn {
+  padding: 0 10px;
+  font-size: 15px;
+}
+
+/* Message sous un formulaire : erreur, confirmation, information. */
+.auth-msg {
+  display: flex;
+  align-items: flex-start;
+  gap: 8px;
+  margin: 0;
+  padding: 10px 12px;
+  border-radius: 12px;
+  font-size: 14px;
+  line-height: 1.4;
+  background: var(--surface-2);
+  color: var(--ink-2);
+  animation: msg-in 200ms var(--ease-out) both;
+}
+.auth-msg svg {
+  flex: none;
+  margin-top: 1px;
+}
+.auth-msg.err {
+  background: var(--crit-bg);
+  color: var(--crit-text);
+}
+.auth-msg.ok {
+  background: var(--good-bg);
+  color: var(--good-text);
+}
+@keyframes msg-in {
+  from {
+    opacity: 0;
+    transform: translateY(-4px);
+  }
+}
+
+/* Mot de passe : bouton pour l'afficher. */
+.pw {
+  position: relative;
+}
+.pw .input {
+  padding-right: 52px;
+}
+.pw-eye {
+  position: absolute;
+  top: 2px;
+  right: 2px;
+  width: 44px;
+  height: 44px;
+  border-radius: 10px;
+  display: grid;
+  place-items: center;
+  color: var(--ink-2);
+  transition: transform 160ms var(--ease-out), color 150ms var(--ease-out);
+}
+.pw-eye:active {
+  transform: scale(0.97);
+}
+@media (hover: hover) and (pointer: fine) {
+  .pw-eye:hover {
+    color: var(--ink);
+  }
+}
+
+/* Bouton occupé. */
+.spin {
+  flex: none;
+  width: 16px;
+  height: 16px;
+  border-radius: 50%;
+  border: 2px solid currentColor;
+  border-right-color: transparent;
+  animation: spin 700ms linear infinite;
+}
+@keyframes spin {
+  to {
+    transform: rotate(360deg);
+  }
+}
+
+@media (prefers-reduced-motion: reduce) {
+  .auth-box > *,
+  .auth-msg,
+  .splash .brand-mark {
+    animation: none;
+  }
+  .spin {
+    animation-duration: 1.6s;
+  }
+  .pw-eye:active {
+    transform: none;
+  }
+}

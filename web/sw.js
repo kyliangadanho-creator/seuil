@@ -1,0 +1,67 @@
+/* Seuil — service worker : garde l'app sur l'appareil pour qu'elle s'ouvre sans réseau.
+ * Ne touche qu'aux fichiers du site. Les échanges avec le service de comptes et la base de
+ * données ne passent jamais par ce cache.
+ */
+const VERSION = '__VERSION__';
+const CACHE = 'seuil-' + VERSION;
+const ASSETS = __ASSETS__;
+
+self.addEventListener('install', (event) => {
+  event.waitUntil(
+    caches
+      .open(CACHE)
+      .then((cache) => cache.addAll(ASSETS))
+      .then(() => self.skipWaiting())
+  );
+});
+
+self.addEventListener('activate', (event) => {
+  event.waitUntil(
+    caches
+      .keys()
+      .then((keys) => Promise.all(keys.filter((k) => k.indexOf('seuil-') === 0 && k !== CACHE).map((k) => caches.delete(k))))
+      .then(() => self.clients.claim())
+  );
+});
+
+const shell = () => caches.match('./', { cacheName: CACHE });
+
+self.addEventListener('fetch', (event) => {
+  const req = event.request;
+  if (req.method !== 'GET') return;
+  const url = new URL(req.url);
+  if (url.origin !== self.location.origin) return;
+  if (req.mode === 'navigate') {
+    // La page : le réseau d'abord (pour recevoir les mises à jour), la copie gardée s'il tarde ou manque.
+    event.respondWith(
+      new Promise((resolve) => {
+        let done = false;
+        const finish = (res) => {
+          if (done || !res) return;
+          done = true;
+          resolve(res);
+        };
+        const fallback = () =>
+          shell().then((res) => {
+            if (res) finish(res);
+            return res;
+          });
+        const timer = setTimeout(fallback, 3000);
+        fetch(req)
+          .then((res) => {
+            clearTimeout(timer);
+            if (res && res.ok) finish(res);
+            else return fallback().then((cached) => cached || finish(res));
+            return null;
+          })
+          .catch(() => {
+            clearTimeout(timer);
+            return fallback().then((cached) => cached || finish(Response.error()));
+          });
+      })
+    );
+    return;
+  }
+  // Les autres fichiers portent une empreinte dans leur nom : la copie gardée est toujours la bonne.
+  event.respondWith(caches.match(req, { cacheName: CACHE }).then((hit) => hit || fetch(req)));
+});

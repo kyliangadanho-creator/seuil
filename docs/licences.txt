@@ -1,0 +1,7 @@
+Seuil s’appuie sur ces bibliothèques libres :
+
+- Preact et Preact Hooks 10.29.8 — licence MIT — © Jason Miller et les contributeurs de Preact — https://preactjs.com
+- htm 3.1.1 — licence Apache-2.0 — © Google LLC — https://github.com/developit/htm
+- Firebase JavaScript SDK 13.5.1 — licence Apache-2.0 — © Google LLC — https://github.com/firebase/firebase-js-sdk
+
+Textes des licences : https://opensource.org/license/mit et https://www.apache.org/licenses/LICENSE-2.0

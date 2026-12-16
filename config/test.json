@@ -1,0 +1,4 @@
+{
+  "firebase": { "apiKey": "fake-api-key", "projectId": "demo-seuil", "authDomain": "demo-seuil.firebaseapp.com" },
+  "emulators": { "auth": "http://127.0.0.1:9099", "firestore": "127.0.0.1:8080" }
+}

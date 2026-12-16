@@ -1,0 +1,5 @@
+node_modules/
+.site-test*
+claude/dist/
+claude/shots/
+*.log

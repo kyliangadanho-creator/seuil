@@ -1,0 +1,29 @@
+rules_version = '2';
+
+// Seuil — règles d'accès.
+// Chaque personne lit et écrit uniquement son propre espace, et seulement une fois son adresse e-mail vérifiée.
+// Tout le reste est refusé.
+service cloud.firestore {
+  match /databases/{database}/documents {
+    function isOwner(uid) {
+      return request.auth != null
+        && request.auth.uid == uid
+        && request.auth.token.email_verified == true;
+    }
+
+    // Réglages, catégories, récurrences, objectifs.
+    match /users/{uid}/seuil/app {
+      allow read, delete: if isOwner(uid);
+      allow create, update: if isOwner(uid)
+        && request.resource.data.keys().hasOnly(['v', 's', 'cats', 'rec', 'goals', 'rules']);
+    }
+
+    // Un document par mois d'opérations (AAAA-MM).
+    match /users/{uid}/seuil/app/m/{ym} {
+      allow read, delete: if isOwner(uid);
+      allow create, update: if isOwner(uid)
+        && ym.matches('^[0-9]{4}-(0[1-9]|1[0-2])$')
+        && request.resource.data.keys().hasOnly(['v', 'items']);
+    }
+  }
+}

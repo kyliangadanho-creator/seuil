@@ -1,0 +1,22 @@
+{
+  "name": "seuil-site",
+  "version": "1.0.0",
+  "private": true,
+  "description": "Seuil — site autonome : comptes par e-mail, espace privé par personne, installable sur téléphone.",
+  "scripts": {
+    "build": "node tools/build.js",
+    "build:test": "node tools/build.js --config config/test.json --out .site-test",
+    "build:claude": "node claude/build.js",
+    "icons": "node tools/icons.js",
+    "test:app": "node --test tests/app/*.test.js",
+    "test:site": "./with-emulators.sh node --test --test-concurrency=1 tests/rules.test.js tests/remote.test.js tests/site.e2e.js",
+    "test": "npm run test:app && npm run test:site"
+  },
+  "dependencies": {
+    "esbuild": "^0.28.2",
+    "firebase": "^13.5.1"
+  },
+  "devDependencies": {
+    "firebase-tools": "^15.40.0"
+  }
+}
