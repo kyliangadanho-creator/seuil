@@ -625,3 +625,47 @@ test('nouvelle version du site : une app déjà ouverte une fois la reçoit à l
     fs.rmSync(confFile, { force: true });
   }
 });
+
+test('hébergeur qui laisse le navigateur garder la page dix minutes (comme GitHub Pages) : la nouvelle version arrive dès l’ouverture suivante', async () => {
+  const out = path.join(ROOT, '.site-test-cache');
+  const confFile = path.join(ROOT, '.site-test-cache.json');
+  const conf = JSON.parse(fs.readFileSync(path.join(ROOT, 'config', 'test.json'), 'utf8'));
+  const publish = (appId) => {
+    conf.firebase.appId = appId;
+    fs.writeFileSync(confFile, JSON.stringify(conf));
+    build(confFile, out);
+  };
+  publish('version-1');
+  const host = await serve(out, { cache: 'max-age=600' });
+  try {
+    const d = await device();
+    const { page } = d;
+    const version = () => page.evaluate(() => window.SEUIL_CONFIG.firebase.appId);
+    const open = async () => {
+      await page.goto('about:blank');
+      await page.goto(host.url); // une ouverture ordinaire, pas un rechargement
+      await page.waitForSelector('.auth-box', { timeout: 20000 });
+    };
+    await open();
+    assert.equal(await version(), 'version-1');
+    await eventually(page, () => navigator.serviceWorker.getRegistration().then((r) => !!(r && r.active && navigator.serviceWorker.controller)));
+    await eventually(page, () => caches.keys().then((k) => k.length === 1));
+    const first = (await page.evaluate(() => caches.keys()))[0];
+    // en se rangeant sur l'appareil, le site a redemandé la page à l'hébergeur au lieu de reprendre celle du navigateur
+    assert.ok(host.state.hits.filter((p) => p === '/seuil/').length >= 2, 'page redemandée à l’installation');
+    await open(); // la page passe maintenant par le service worker
+    assert.equal(await version(), 'version-1');
+    publish('version-2'); // l'hébergeur sert la nouvelle version ; le navigateur, lui, a encore l'ancienne page en réserve
+    await open();
+    assert.equal(await version(), 'version-2');
+    await eventually(page, (old) => caches.keys().then((k) => k.length === 1 && k[0] !== old), first, 30000);
+    noErrors(d, 'mise à jour avec une page gardée par le navigateur');
+    // ouverture suivante, hébergeur en panne : c'est bien la nouvelle version qui est gardée sur l'appareil
+    host.state.down = true;
+    await open();
+    assert.equal(await version(), 'version-2');
+  } finally {
+    await host.close();
+    fs.rmSync(confFile, { force: true });
+  }
+});

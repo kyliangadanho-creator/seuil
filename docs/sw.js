@@ -10,7 +10,9 @@ self.addEventListener('install', (event) => {
   event.waitUntil(
     caches
       .open(CACHE)
-      .then((cache) => cache.addAll(ASSETS))
+      // « no-cache » : chaque fichier est redemandé à l'hébergeur, pour ne jamais ranger ici une ancienne
+      // page que le navigateur aurait encore en réserve.
+      .then((cache) => cache.addAll(ASSETS.map((url) => new Request(url, { cache: 'no-cache' }))))
       .then(() => self.skipWaiting())
   );
 });
@@ -33,6 +35,14 @@ self.addEventListener('fetch', (event) => {
   if (url.origin !== self.location.origin) return;
   if (req.mode === 'navigate') {
     // La page : le réseau d'abord (pour recevoir les mises à jour), la copie gardée s'il tarde ou manque.
+    // On demande chaque fois à l'hébergeur si la page a changé : sinon le navigateur peut resservir pendant
+    // plusieurs minutes une ancienne page, dont les fichiers n'existent parfois plus.
+    let ask = req;
+    try {
+      ask = new Request(req, { cache: 'no-cache' });
+    } catch (e) {
+      ask = req;
+    }
     event.respondWith(
       new Promise((resolve) => {
         let done = false;
@@ -47,7 +57,7 @@ self.addEventListener('fetch', (event) => {
             return res;
           });
         const timer = setTimeout(fallback, 3000);
-        fetch(req)
+        fetch(ask)
           .then((res) => {
             clearTimeout(timer);
             if (res && res.ok) finish(res);

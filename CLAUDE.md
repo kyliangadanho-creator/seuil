@@ -24,3 +24,5 @@ Deux variantes partagent `app/` : le site autonome (`web/` → `docs/`) et la va
 - Firestore : `update` échoue si le document n'existe pas ; les règles n'acceptent que les clés prévues (`firestore.rules`).
 - Playwright : `waitForFunction` n'attend pas une promesse. Pour une condition asynchrone, boucler sur `page.evaluate`.
 - Les essais du site partagent les simulateurs : toujours `--test-concurrency=1`.
+- GitHub Pages laisse le navigateur garder chaque fichier dix minutes (`max-age=600`). Le service worker redemande donc toujours la page, et ses fichiers à l'installation, avec `cache: 'no-cache'` ; sinon une ancienne page peut ressortir après une mise en ligne.
+- Playwright force le proxy même pour `127.0.0.1` : pour un navigateur d'essai qui doit joindre à la fois un serveur local et Internet, lancer avec `PLAYWRIGHT_DISABLE_FORCED_CHROMIUM_PROXIED_LOOPBACK=1`.
