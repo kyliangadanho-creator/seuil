@@ -2,9 +2,9 @@
  * Ne touche qu'aux fichiers du site. Les échanges avec le service de comptes et la base de
  * données ne passent jamais par ce cache.
  */
-const VERSION = '204e1ebc29';
+const VERSION = '4cf2f1ecd9';
 const CACHE = 'seuil-' + VERSION;
-const ASSETS = ["./","seuil.84c7a6615c.css","config.51393a0981.js","firebase.d779ad6a91.js","seuil.9ceea35f87.js","manifest.webmanifest","icons/apple-touch-icon.png","icons/favicon.svg","icons/icon-192.png","icons/icon-512.png","icons/maskable-512.png"];
+const ASSETS = ["./","seuil.84c7a6615c.css","config.51393a0981.js","firebase.d779ad6a91.js","seuil.8abd75659b.js","manifest.webmanifest","icons/apple-touch-icon.png","icons/favicon.svg","icons/icon-192.png","icons/icon-512.png","icons/maskable-512.png"];
 
 self.addEventListener('install', (event) => {
   event.waitUntil(

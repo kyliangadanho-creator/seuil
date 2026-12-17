@@ -25,4 +25,5 @@ Deux variantes partagent `app/` : le site autonome (`web/` → `docs/`) et la va
 - Playwright : `waitForFunction` n'attend pas une promesse. Pour une condition asynchrone, boucler sur `page.evaluate`.
 - Les essais du site partagent les simulateurs : toujours `--test-concurrency=1`.
 - GitHub Pages laisse le navigateur garder chaque fichier dix minutes (`max-age=600`). Le service worker redemande donc toujours la page, et ses fichiers à l'installation, avec `cache: 'no-cache'` ; sinon une ancienne page peut ressortir après une mise en ligne.
+- Le vrai service de comptes est plus strict que le simulateur : il refuse un lien de retour vers un domaine absent de ses « domaines autorisés », compte quand même cette demande, et rejette la suivante dans la minute (`TOO_MANY_ATTEMPTS_TRY_LATER`). Ne jamais enchaîner deux demandes d'e-mail ; `strictMail` (dans `tests/site.e2e.js`) rejoue ce comportement.
 - Playwright force le proxy même pour `127.0.0.1` : pour un navigateur d'essai qui doit joindre à la fois un serveur local et Internet, lancer avec `PLAYWRIGHT_DISABLE_FORCED_CHROMIUM_PROXIED_LOOPBACK=1`.

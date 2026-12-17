@@ -669,3 +669,88 @@ test('hébergeur qui laisse le navigateur garder la page dix minutes (comme GitH
     fs.rmSync(confFile, { force: true });
   }
 });
+
+// Le vrai service de comptes est plus strict que le simulateur. On lui fait jouer ici ce qui a été observé en vrai :
+// il refuse un lien de retour vers un domaine qu'il n'a pas dans sa liste, compte quand même cette demande, et
+// rejette la suivante si elle arrive dans la minute. `busy` : il demande de patienter dès la première demande.
+async function strictMail(page, opts) {
+  const seen = { calls: [], lookups: 0 };
+  let last = opts.busy ? Date.now() : 0;
+  const json = (route, status, body) => route.fulfill({ status, contentType: 'application/json', headers: { 'access-control-allow-origin': '*' }, body: JSON.stringify(body) });
+  await page.route('**/v1/projects?key=*', (route) => {
+    seen.lookups += 1;
+    return json(route, 200, { projectId: '12345', authorizedDomains: opts.domains });
+  });
+  await page.route('**/accounts:sendOobCode?key=*', (route) => {
+    const body = route.request().postDataJSON() || {};
+    const host = body.continueUrl ? new URL(body.continueUrl).hostname : null;
+    const refuse = (message) => json(route, 400, { error: { code: 400, message, errors: [{ message, domain: 'global', reason: 'invalid' }] } });
+    const tooSoon = last && Date.now() - last < 60000;
+    const unknown = host && !opts.domains.includes(host);
+    last = Date.now();
+    seen.calls.push({ type: body.requestType, returnTo: host, refused: tooSoon ? 'trop tôt' : unknown ? 'domaine' : null });
+    if (tooSoon) return refuse('TOO_MANY_ATTEMPTS_TRY_LATER');
+    if (unknown) return refuse('UNAUTHORIZED_DOMAIN : Domain not allowlisted by project');
+    return route.continue();
+  });
+  return seen;
+}
+const mails = async (email, type) => (await emu.oobCodes()).filter((c) => c.email === email && c.requestType === type).length;
+
+test('service réel, domaine du site pas encore autorisé : l’e-mail de confirmation part en une seule demande ; « mot de passe oublié » aussi', async () => {
+  const d = await device();
+  const { page } = d;
+  const seen = await strictMail(page, { domains: ['localhost'] });
+  await openSite(d);
+  await fillAuth(page, 'signup', 'dora@example.com', PASS);
+  await page.waitForSelector('text=Confirme ton adresse');
+  assert.equal(await page.locator('.auth-msg.err').count(), 0, 'aucune erreur à l’écran');
+  assert.deepEqual(seen.calls, [{ type: 'VERIFY_EMAIL', returnTo: null, refused: null }]);
+  assert.equal(await mails('dora@example.com', 'VERIFY_EMAIL'), 1);
+  assert.match(await page.textContent('.auth-text'), /Un lien vient de partir/);
+  assert.equal(await page.getByRole('button', { name: /Renvoyer l’e-mail dans/ }).isDisabled(), true);
+  noErrors(d, 'inscription, service strict');
+  // « mot de passe oublié » pour ce compte, depuis un autre appareil
+  const e = await device();
+  const seen2 = await strictMail(e.page, { domains: ['localhost'] });
+  await openSite(e);
+  await e.page.getByRole('button', { name: 'Mot de passe oublié ?' }).click();
+  await e.page.waitForSelector('text=Saisis ton adresse');
+  await e.page.fill('#auth-email', 'dora@example.com');
+  await e.page.click('.auth-form button[type=submit]');
+  await e.page.waitForSelector('text=Regarde ta boîte mail');
+  assert.deepEqual(seen2.calls, [{ type: 'PASSWORD_RESET', returnTo: null, refused: null }]);
+  assert.equal(await mails('dora@example.com', 'PASSWORD_RESET'), 1);
+  noErrors(e, 'mot de passe oublié, service strict');
+});
+
+test('domaine du site autorisé chez le service : l’e-mail propose le retour vers le site', async () => {
+  const d = await device();
+  const { page } = d;
+  const seen = await strictMail(page, { domains: ['localhost', '127.0.0.1'] });
+  await openSite(d);
+  await fillAuth(page, 'signup', 'emile@example.com', PASS);
+  await page.waitForSelector('text=Confirme ton adresse');
+  assert.equal(await page.locator('.auth-msg.err').count(), 0, 'aucune erreur à l’écran');
+  assert.deepEqual(seen.calls, [{ type: 'VERIFY_EMAIL', returnTo: '127.0.0.1', refused: null }]);
+  assert.equal(seen.lookups, 1);
+  assert.equal(await mails('emile@example.com', 'VERIFY_EMAIL'), 1);
+  noErrors(d, 'inscription, domaine autorisé');
+});
+
+test('le service demande de patienter dès l’inscription : l’écran le dit, n’annonce pas d’e-mail parti et impose le délai avant un renvoi', async () => {
+  const d = await device();
+  const { page } = d;
+  const seen = await strictMail(page, { domains: ['localhost'], busy: true });
+  await openSite(d);
+  await fillAuth(page, 'signup', 'fanny@example.com', PASS);
+  await page.waitForSelector('text=Confirme ton adresse');
+  await page.waitForSelector('.auth-msg.err');
+  assert.match(await page.textContent('.auth-msg.err'), /n’a pas pu partir.*patienter/);
+  assert.doesNotMatch(await page.textContent('.auth-text'), /vient de partir/);
+  assert.equal(await page.getByRole('button', { name: /Renvoyer l’e-mail dans/ }).isDisabled(), true);
+  assert.equal(seen.calls.length, 1, 'une seule demande : un nouvel essai immédiat serait refusé lui aussi');
+  assert.equal(await mails('fanny@example.com', 'VERIFY_EMAIL'), 0);
+  await page.waitForTimeout(450);
+  await shot(page, '24-envoi-a-patienter');
+});

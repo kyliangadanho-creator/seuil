@@ -17,7 +17,7 @@
   const MIN_PASSWORD = 8;
   const RESEND_MS = 60000;
 
-  const st = { phase: 'loading', configured: !!(FB && fbConf), uid: null, email: '', view: 'signin', mailError: null, notice: null, resendAt: 0, provisional: false };
+  const st = { phase: 'loading', configured: !!(FB && fbConf), uid: null, email: '', view: 'signin', mailError: null, mailSent: false, notice: null, resendAt: 0, provisional: false };
   const subs = new Set();
   let cached = null;
   const emit = () => {
@@ -67,6 +67,7 @@
     'auth/unauthorized-domain': MISCONFIGURED,
     'seuil/not-configured': 'La connexion n’est pas encore activée sur ce site.',
     'seuil/cooldown': 'Un e-mail vient déjà de partir. Patiente un instant avant d’en demander un autre.',
+    'seuil/mail-busy': 'Le service d’envoi demande de patienter. Attends une minute, puis redemande l’e-mail.',
     'seuil/data': 'Tes données n’ont pas pu être effacées. Vérifie ta connexion, puis réessaie.',
   };
   function fail(e) {
@@ -126,23 +127,61 @@
   }
 
   /* ---------- Liens envoyés par e-mail ----------
-   * On demande au service de proposer un retour vers le site après le clic. S'il refuse cette
-   * adresse (domaine pas encore autorisé chez lui), l'e-mail part sans lien de retour.
+   * Après le clic, le service peut proposer un retour vers le site — seulement si le domaine du site
+   * figure dans sa liste de domaines autorisés. On consulte cette liste avant d'envoyer, et on ne fait
+   * qu'une demande : le service compte aussi les demandes qu'il refuse, et rejette alors la suivante
+   * (« trop de tentatives ») si elle arrive dans la minute.
    */
   const siteUrl = () => location.origin + location.pathname;
+  const idBase = (emu && emu.auth ? emu.auth.replace(/\/$/, '') + '/' : 'https://') + 'identitytoolkit.googleapis.com';
+  let returnOk = null; // le service accepte-t-il un retour vers ce site ? (null : pas encore demandé)
+  let returnAsk = null;
+  function canReturn() {
+    if (returnOk !== null) return Promise.resolve(returnOk);
+    if (!returnAsk) {
+      const ask = fetch(idBase + '/v1/projects?key=' + encodeURIComponent(fbConf.apiKey))
+        .then((res) => (res.ok ? res.json() : null))
+        .then((data) => {
+          if (!data || !Array.isArray(data.authorizedDomains)) return false;
+          const host = location.hostname.toLowerCase();
+          returnOk = data.authorizedDomains.some((d) => String(d).toLowerCase() === host);
+          return returnOk;
+        })
+        .catch(() => false);
+      // Sans réponse rapide, l'e-mail part sans lien de retour : mieux vaut cela que le retenir.
+      const giveUp = new Promise((resolve) => setTimeout(() => resolve(false), 4000));
+      returnAsk = Promise.race([ask, giveUp]).then((ok) => {
+        returnAsk = null;
+        return ok;
+      });
+    }
+    return returnAsk;
+  }
   async function withReturn(send) {
+    if (!(await canReturn())) return send(undefined);
     try {
       return await send({ url: siteUrl(), handleCodeInApp: false });
     } catch (e) {
       const code = e && e.code;
-      if (code === 'auth/unauthorized-continue-uri' || code === 'auth/invalid-continue-uri' || code === 'auth/missing-continue-uri') return send(undefined);
-      throw e;
+      if (code !== 'auth/unauthorized-continue-uri' && code !== 'auth/invalid-continue-uri' && code !== 'auth/missing-continue-uri') throw e;
+      // La liste a changé entre-temps : la prochaine demande partira sans lien de retour.
+      returnOk = false;
+      throw failCode('seuil/mail-busy');
     }
   }
   async function sendVerification(user) {
-    await withReturn((settings) => FB.auth.sendEmailVerification(user, settings));
+    try {
+      await withReturn((settings) => FB.auth.sendEmailVerification(user, settings));
+    } catch (e) {
+      const code = e && e.code;
+      if (code !== 'auth/too-many-requests' && code !== 'seuil/mail-busy') throw e;
+      // Une demande refusée compte aussi : on laisse passer le délai avant de proposer un nouvel envoi.
+      st.resendAt = Date.now() + RESEND_MS;
+      throw failCode('seuil/mail-busy');
+    }
     st.resendAt = Date.now() + RESEND_MS;
     st.mailError = null;
+    st.mailSent = true;
   }
 
   /* ---------- Suivi de l'état du compte ---------- */
@@ -157,6 +196,7 @@
       st.email = '';
       st.provisional = false;
       st.mailError = null;
+      st.mailSent = false;
       // Session refermée sans que la personne l'ait demandé ici : mot de passe changé ou compte
       // supprimé depuis un autre appareil, déconnexion dans un autre onglet.
       st.notice = had && !leaving && st.phase !== 'loading' ? ENDED : null;
@@ -358,6 +398,7 @@
       email = cleanEmail(email);
       if (String(password || '').length < MIN_PASSWORD) throw failCode('auth/weak-password');
       let cred;
+      st.mailSent = false;
       try {
         cred = await FB.auth.createUserWithEmailAndPassword(auth, email, password);
       } catch (e) {

@@ -242,7 +242,13 @@
       <div class="auth-icon"><${Icon} name="mail" size=${26} /></div>
       <div>
         <h1 class="auth-title">Confirme ton adresse</h1>
-        <p class="auth-text">Un lien vient de partir à <b>${acct.email}</b>. Ouvre-le pour activer ton compte : cette page s’en apercevra toute seule.</p>
+        <p class="auth-text">
+          ${acct.mailSent
+            ? html`Un lien vient de partir à <b>${acct.email}</b>. Ouvre-le pour activer ton compte : cette page s’en apercevra toute seule.`
+            : acct.mailError
+              ? html`Ton compte est créé, mais le lien de confirmation pour <b>${acct.email}</b> n’est pas encore parti.`
+              : html`Ton compte attend d’être confirmé. Ouvre le lien reçu par e-mail à <b>${acct.email}</b> : cette page s’en apercevra toute seule.`}
+        </p>
       </div>
       ${shown && html`<${Msg} kind=${shown.kind} text=${shown.text} />`}
       <div class="auth-actions">
